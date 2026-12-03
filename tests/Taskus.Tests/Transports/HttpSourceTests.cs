@@ -96,4 +96,21 @@ public class HttpSourceTests
 
         await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("GET http://example.com/api: HTTP 401 Unauthorized bad token");
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task ResponseOver100MB_FailsTheUnit()
+    {
+        var handler = new FakeHandler(_ =>
+        {
+            var content = new StringContent("[]");
+            content.Headers.ContentLength = 200L * 1024 * 1024;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+        var source = Create(handler, new() { Url = "http://example.com/api" });
+
+        var read = () => ReadAsync(source);
+
+        await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("GET http://example.com/api: *104857600*");
+    }
 }

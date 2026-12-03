@@ -59,10 +59,19 @@ public static class TaskValidation
             RuleFor(x => x.Smtp).NotNull().When(x => x.Report.MailTo is not null).WithMessage("is required by report.mailTo");
             RuleFor(x => x.Smtp).NotNull().When(x => x.Sink is SmtpSinkOptions).WithMessage("is required by the smtp sink");
             RuleFor(x => x.Smtp!).SetValidator(new SmtpValidator()).When(x => x.Smtp is not null);
+            // A file that stopped stays in the input folder; the next run would write its rows before the failed one again.
+            RuleFor(x => ((ExcelSourceOptions)x.Source).Failed).NotNull()
+                .When(x => x.Source is ExcelSourceOptions { Processed: not null, Failed: null } && KeepsWrittenRows(x.Sink))
+                .OverridePropertyName("Source.Failed")
+                .WithMessage("is required with processed when the sink keeps written rows (http, smtp, database with transaction perRow): " +
+                    "a file that stopped would stay in the input folder and the next run would write its rows again");
             RuleFor(x => x.Report.MailTo).Must(AreAddresses).When(x => x.Report.MailTo is not null)
                 .WithMessage("must be e-mail addresses separated by , or ;");
         }
     }
+
+    // Excel files are saved only when the unit completes, and transaction all rolls back: those sinks keep nothing of a stopped unit.
+    private static bool KeepsWrittenRows(SinkOptions sink) => sink is not (ExcelSinkOptions or IDbSinkOptions { Transaction: TransactionScope.All });
 
     // SetInheritanceValidator wants each options type at compile time; the connectors give it as a Type.
     private sealed class ConnectorValidator<TBase> : PolymorphicValidator<TaskOptions, TBase>
@@ -132,8 +141,9 @@ public static class TaskValidation
             RuleFor(x => x.RateLimit).Must(r => r == 0 || r is >= 0.001 and <= 1000)
                 .WithMessage("must be 0 (no limit) or between 0.001 and 1000 requests per second");
             RuleFor(x => x.Headers.Keys).Must(keys => keys.All(k => k.Length > 0)).WithName("headers").WithMessage("names must not be empty");
-            RuleFor(x => x.Retry!.Attempts).GreaterThanOrEqualTo(0).When(x => x.Retry is not null).WithMessage("must not be negative");
-            RuleFor(x => x.Retry!.Delay).GreaterThanOrEqualTo(0).When(x => x.Retry is not null).WithMessage("must not be negative");
+            // Exponential backoff: 10 attempts from 300 s already wait days; more would stall a scheduled run for good.
+            RuleFor(x => x.Retry!.Attempts).InclusiveBetween(0, 10).When(x => x.Retry is not null).WithMessage("must be 0 to 10");
+            RuleFor(x => x.Retry!.Delay).InclusiveBetween(0, 300).When(x => x.Retry is not null).WithMessage("must be 0 to 300 seconds");
             RuleFor(x => x.Body).Custom(Template);
             RuleFor(x => x.Body)
                 .Must((options, _) => options.Method is HttpMethodName.Post or HttpMethodName.Put or HttpMethodName.Patch)

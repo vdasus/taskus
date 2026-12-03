@@ -83,4 +83,31 @@ public class DbValuesTests
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Be("'99999999' cannot be converted to date");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("03.04.2026")]
+    [InlineData("03/04/2026")]
+    [InlineData("April 3, 2026")]
+    public void Convert_TextDateNotIso_Fails(string text)
+    {
+        var result = DbValues.Convert(text, typeof(DateTime), "date");
+
+        result.IsFailure.Should().BeTrue("day and month order cannot be told");
+        result.Error.Should().Be($"'{text}' cannot be converted to date");
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("2026-04-03", 0)]
+    [InlineData("2026-04-03 10:30", 10)]
+    [InlineData("2026-04-03T10:30:00", 10)]
+    public void Convert_IsoTextDate_ToTimestamp(string text, int hour)
+    {
+        var result = DbValues.Convert(text, typeof(DateTime), "timestamp without time zone");
+
+        result.Value.Should().Be(new DateTime(2026, 4, 3, hour, hour == 0 ? 0 : 30, 0));
+    }
 }

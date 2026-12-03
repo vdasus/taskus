@@ -48,7 +48,7 @@
               ]
             },
             "failed": {
-              "description": "Folder for files that stopped or were rolled back.",
+              "description": "Folder for files that stopped or were rolled back. Required with processed when the sink keeps written rows (http, smtp, database with transaction perRow).",
               "type": [
                 "string",
                 "null"
@@ -155,11 +155,11 @@
               ],
               "properties": {
                 "attempts": {
-                  "description": "Extra attempts after the first call. Default 3.",
+                  "description": "Extra attempts after the first call, 0 to 10. Default 3.",
                   "type": "integer"
                 },
                 "delay": {
-                  "description": "Seconds before the first retry, doubled for each next one (with jitter). Default 1.",
+                  "description": "Seconds before the first retry, 0 to 300, doubled for each next one (with jitter). Default 1.",
                   "type": "number"
                 }
               },
@@ -335,11 +335,11 @@
               ],
               "properties": {
                 "attempts": {
-                  "description": "Extra attempts after the first call. Default 3.",
+                  "description": "Extra attempts after the first call, 0 to 10. Default 3.",
                   "type": "integer"
                 },
                 "delay": {
-                  "description": "Seconds before the first retry, doubled for each next one (with jitter). Default 1.",
+                  "description": "Seconds before the first retry, 0 to 300, doubled for each next one (with jitter). Default 1.",
                   "type": "number"
                 }
               },

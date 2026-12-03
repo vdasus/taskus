@@ -201,7 +201,7 @@ internal static class DbValues
             {
                 _ when type.IsInstanceOfType(value) => value,
                 _ when type == typeof(string) => System.Convert.ToString(value, CultureInfo.InvariantCulture)!,
-                string s when type == typeof(DateTime) => DateTime.Parse(s, CultureInfo.InvariantCulture),
+                string s when type == typeof(DateTime) => ParseDate(s),
                 double d when type == typeof(DateTime) => DateTime.FromOADate(d),
                 string s when type == typeof(Guid) => Guid.Parse(s),
                 string s when type == typeof(bool) => ParseBool(s),
@@ -218,6 +218,12 @@ internal static class DbValues
             return Result.Failure<object>($"'{value}' cannot be converted to {dataType}");
         }
     }
+
+    // Invariant DateTime.Parse reads 03.04.2026 and 03/04/2026 month first; only ISO 8601 text has one reading.
+    private static DateTime ParseDate(string s) =>
+        s.TrimStart() is var t && t.Length >= 10 && t[4] == '-' && t[7] == '-' && t[..4].All(char.IsAsciiDigit)
+            ? DateTime.Parse(s, CultureInfo.InvariantCulture)
+            : throw new FormatException();
 
     private static bool ParseBool(string s) => s.Trim().ToLowerInvariant() switch
     {

@@ -231,4 +231,42 @@ public class TaskLoaderTests
 
         result.Error.Should().Be("source.procesed: unknown setting");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("{ type: http, url: http://x/api }", false)]
+    [InlineData("{ type: smtp }\nsmtp: { server: m, from: t@example.com }", false)]
+    [InlineData("{ type: postgres, connection: c, table: t }", false)]
+    [InlineData("{ type: postgres, connection: c, table: t, transaction: all }", true)]
+    [InlineData("{ type: excel, folder: y, file: z.xlsx }", true)]
+    public void Load_ProcessedWithoutFailed_IsRejectedWhenTheSinkKeepsRows(string sink, bool valid)
+    {
+        var result = Load($"source: {{ type: excel, folder: x, processed: done }}\nsink: {sink}\n");
+
+        if (valid)
+            result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error : "");
+        else
+            result.Error.Should().Contain("source.failed: is required with processed when the sink keeps written rows");
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Load_ProcessedWithFailed_IsValidForAnySink()
+    {
+        Load("source: { type: excel, folder: x, processed: done, failed: bad }\nsink: { type: http, url: http://x/api }\n")
+            .IsSuccess.Should().BeTrue();
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("attempts: 11", "retry.attempts: must be 0 to 10")]
+    [InlineData("delay: 301", "retry.delay: must be 0 to 300 seconds")]
+    [InlineData("attempts: -1", "retry.attempts: must be 0 to 10")]
+    public void Load_RetryOutOfRange_IsRejected(string retry, string error)
+    {
+        var result = Load($"source: {{ type: http, url: http://x/api, retry: {{ {retry} }} }}\nsink: {{ type: excel, folder: y, file: z.xlsx }}\n");
+
+        result.Error.Should().Contain(error);
+    }
 }

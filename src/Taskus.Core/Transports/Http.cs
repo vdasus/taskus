@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -21,6 +20,7 @@ public sealed class HttpEndpoint
 {
     private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(60);
     private const int ErrorBodyLength = 300;
+    private const int MAX_RESPONSE_BYTES = 100 * 1024 * 1024; // the http source holds the whole response in memory
 
     private readonly HttpClient client;
     private readonly TaskTemplate url;
@@ -39,7 +39,7 @@ public sealed class HttpEndpoint
             path, options.Method, options.Url, options.Timeout, options.Retry, options.RateLimit, options.Headers.Keys);
         Method = new HttpMethod(options.Method.ToString().ToUpperInvariant());
         // shortcut: never disposed, one per task and the process exits after the run; dispose it if Taskus becomes a service.
-        client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(options.Timeout) };
+        client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(options.Timeout), MaxResponseContentBufferSize = MAX_RESPONSE_BYTES };
         url = TaskTemplate.Parse(options.Url).Value;
         headers = [.. options.Headers];
         pipeline = options.Retry is { Attempts: > 0 } retry
@@ -202,11 +202,14 @@ public sealed class HttpSink(HttpEndpoint endpoint, TaskTemplate? body = null) :
                     return rendered;
                 text = rendered.Value;
             }
+            else if (endpoint.SendsBody)
+            {
+                // Serialized up front: JsonContent streams without Content-Length, and some servers reject that.
+                text = JsonSerializer.Serialize(row, JsonSerializerOptions.Web);
+            }
 
             var sent = await endpoint.SendAsync(target.Value, () =>
-                !endpoint.SendsBody ? null
-                : text is not null ? new StringContent(text, Encoding.UTF8, "application/json")
-                : JsonContent.Create(row), ct);
+                text is null ? null : new StringContent(text, Encoding.UTF8, "application/json"), ct);
             if (sent.IsSuccess)
                 sent.Value.Dispose();
             return sent;

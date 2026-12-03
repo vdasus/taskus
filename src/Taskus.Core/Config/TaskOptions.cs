@@ -87,10 +87,10 @@ public sealed record SmtpOptions
 
 public sealed record RetryOptions
 {
-    [Description("Extra attempts after the first call. Default 3.")]
+    [Description("Extra attempts after the first call, 0 to 10. Default 3.")]
     public int Attempts { get; init; } = 3;
 
-    [Description("Seconds before the first retry, doubled for each next one (with jitter). Default 1.")]
+    [Description("Seconds before the first retry, 0 to 300, doubled for each next one (with jitter). Default 1.")]
     public double Delay { get; init; } = 1;
 }
 
@@ -139,7 +139,7 @@ public sealed record ExcelSourceOptions : SourceOptions
     [Description("Folder for files the sink completed.")]
     public string? Processed { get; init; }
 
-    [Description("Folder for files that stopped or were rolled back.")]
+    [Description("Folder for files that stopped or were rolled back. Required with processed when the sink keeps written rows (http, smtp, database with transaction perRow).")]
     public string? Failed { get; init; }
 }
 

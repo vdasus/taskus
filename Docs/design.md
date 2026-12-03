@@ -135,7 +135,9 @@ written, so the next run writes them a second time unless the file is moved by h
 
 `processed` and `failed` are optional; a file without a target folder stays in place. Without `processed`, the next
 run reads a completed file again and writes its rows a second time, so each run with matching files logs a warning;
-leave it out only for tasks that are run by hand. A name clash in the target
+leave it out only for tasks that are run by hand. When `processed` is set and the sink keeps written rows (`http`,
+`smtp`, a database with `transaction: perRow`), `failed` is required: a file that stopped would otherwise stay in
+place, and every next run would write the rows before the failed one again. A name clash in the target
 folder adds a timestamp to the file name.
 
 A `postgres` or `odbc` source is one unit: the result of `query`. An `http` source is one unit: one API response.
@@ -187,7 +189,9 @@ from each value. Columns are the mapped field names. Taskus reads the column typ
 from the table and converts values to them: text to numbers, dates and booleans (invariant culture), Excel date
 numbers to dates, empty text to `null` for non-text columns. Dates without a time zone are taken as local time.
 A number written as text needs a decimal point: `12.50`. Text with a comma, `12,50` or `1,250`, is a row error,
-because it cannot be told whether the comma separates decimals or thousands.
+because it cannot be told whether the comma separates decimals or thousands. A date written as text must be ISO 8601:
+`2026-04-03` or `2026-04-03 10:30`. Other text, such as `03.04.2026` or `03/04/2026`, is a row error, because it
+cannot be told whether the day or the month comes first.
 
 Batches with a `batchSize` are not supported; add them when a task needs them.
 
@@ -262,15 +266,16 @@ sink:
     Authorization: "Bearer ${secret:api_token}"
   timeout: 30                   # seconds per attempt, default 100, at most 3600
   retry:
-    attempts: 3                 # extra attempts after the first call, default 3
-    delay: 2                    # seconds before the first retry, default 1
+    attempts: 3                 # extra attempts after the first call, 0 to 10, default 3
+    delay: 2                    # seconds before the first retry, 0 to 300, default 1
   rateLimit: 5                  # requests per second, 0.001 to 1000, default 0: no limit
 ```
 
 - `url` is a template; `row` in it is the mapped row, e.g. `https://example.com/api/{{ row.id | html.url_encode }}`.
   The result must be an absolute `http` or `https` URL. Values are not encoded for you: without `html.url_encode`, a value such as
   `7/../admin?x=1` changes the path or the query of the call.
-- POST, PUT and PATCH send the mapped row as a JSON object (`{"id":101}`); GET and DELETE send no body.
+- POST, PUT and PATCH send the mapped row as a JSON object (`{"id":101}`) with a `Content-Length` header; GET and
+  DELETE send no body.
 - `body` replaces that default with a template over the mapped row, for nested or differently shaped JSON:
 
   ```yaml
@@ -332,7 +337,8 @@ source:
 - Numbers become whole numbers (`long`) when they have no fraction, otherwise `decimal`.
 - A failed call, a response that is not JSON, or a missing `items` path fails the unit; the report shows why.
 - `url` and `body` are templates without `row` (for example, `date.now`).
-- The whole response is read into memory. Pagination is not supported yet.
+- The whole response is read into memory, up to 100 MB; a larger response fails the unit. Pagination is not
+  supported yet.
 
 ### Logging and reporting
 

@@ -253,4 +253,18 @@ public class HttpSinkTests
 
         clock.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(90), "3 calls at 20/s need two 50 ms gaps");
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Post_DefaultBody_HasContentLength()
+    {
+        var handler = new FakeHandler();
+        var sink = Create(handler, new() { Url = Api });
+
+        await WriteAsync(sink, new Dictionary<string, object?> { ["name"] = "Ann" });
+
+        var call = handler.Calls.Single();
+        call.Body.Should().Be("""{"name":"Ann"}""");
+        call.Request.Content!.Headers.ContentLength.Should().Be(14, "some servers reject a body without Content-Length");
+    }
 }
