@@ -58,4 +58,31 @@ public class SecretMaskTests
 
         sink.Text.Should().NotContain("tok-123456").And.Contain("***");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("ab+c/d==")]
+    [InlineData("p@ss w%rd")]
+    [InlineData("pąss+1 x")]
+    public void Apply_MasksSecretInEveryUrlForm(string secret)
+    {
+        var mask = new SecretMask();
+        mask.Add(new JsonObject { ["api_key"] = secret });
+        var encoded = new Uri("http://x/api?key=" + Uri.EscapeDataString(secret));
+        var raw = new Uri("http://x/api?key=" + secret);
+
+        mask.Apply($"{encoded.OriginalString} {encoded} {encoded.AbsoluteUri}").Should().Be("http://x/api?key=*** http://x/api?key=*** http://x/api?key=***");
+        mask.Apply($"{raw.OriginalString} {raw} {raw.AbsoluteUri}").Should().Be("http://x/api?key=*** http://x/api?key=*** http://x/api?key=***");
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Apply_SecretOfSpaces_ChangesNothing()
+    {
+        var mask = new SecretMask();
+        mask.Add(new JsonObject { ["blank"] = "     " });
+
+        mask.Apply("read 5 rows").Should().Be("read 5 rows");
+    }
 }

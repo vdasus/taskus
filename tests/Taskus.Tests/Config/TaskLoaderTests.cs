@@ -269,4 +269,30 @@ public class TaskLoaderTests
 
         result.Error.Should().Contain(error);
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("map:")]
+    [InlineData("report:")]
+    [InlineData("logExclude:")]
+    public void Load_EmptySection_IsNotSet(string section)
+    {
+        var result = Load($"source: {{ type: http, url: 'http://x', headers: }}\nsink: {{ type: excel, folder: y, file: z.xlsx }}\n{section}\n");
+
+        result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error : "");
+        result.Value.Map.Should().BeEmpty();
+        result.Value.Report.Should().Be(new ReportOptions());
+        result.Value.LogExclude.Should().BeEmpty();
+        ((HttpSourceOptions)result.Value.Source).Headers.Should().BeEmpty();
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("source: { type: excel, folder: x }\nmap: { code: }\nsink: { type: excel, folder: y, file: z.xlsx }", "map: field 'code': has no value")]
+    [InlineData("source: { type: [excel] }\nsink: { type: excel, folder: y, file: z.xlsx }", "source.type: is required")]
+    [InlineData("source: { type: excel, folder: x }\nsink: { type: excel, folder: y, file: z.xlsx }\n---\nsource: { type: excel }", "one YAML document")]
+    public void Load_UnusableValue_SaysWhatIsWrong(string yaml, string error)
+    {
+        Load(yaml).Error.Should().Contain(error);
+    }
 }

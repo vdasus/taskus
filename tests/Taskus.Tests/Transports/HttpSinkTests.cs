@@ -267,4 +267,23 @@ public class HttpSinkTests
         call.Body.Should().Be("""{"name":"Ann"}""");
         call.Request.Content!.Headers.ContentLength.Should().Be(14, "some servers reject a body without Content-Length");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("utf8")]
+    [InlineData("no-such-charset")]
+    public async Task ErrorAnswerWithUnknownCharset_FailsTheRowOnly(string charset)
+    {
+        var handler = new FakeHandler(_ =>
+        {
+            var content = new ByteArrayContent("bad id"u8.ToArray());
+            content.Headers.TryAddWithoutValidation("Content-Type", $"application/json; charset={charset}");
+            return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = content };
+        });
+
+        var result = await WriteAsync(Create(handler, new() { Url = Api }), new Dictionary<string, object?> { ["id"] = 1 });
+
+        result.Error.Should().Contain("HTTP 400").And.EndWith("bad id");
+    }
 }

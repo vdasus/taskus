@@ -19,6 +19,7 @@ public sealed class SecretMask : ILogEventEnricher
 {
     public const string Mask = "***";
     private const int MinLength = 4;
+    private const string UrlStart = "http://x/?";
     private static readonly string[] SensitiveKeys = ["password", "pwd", "token", "secret", "key"];
 
     private volatile string[] values = [];
@@ -115,7 +116,14 @@ public sealed class SecretMask : ILogEventEnricher
 
     private static void AddValue(string value, HashSet<string> found)
     {
-        if (value.Length >= MinLength)
-            found.Add(value);
+        if (value.Length < MinLength)
+            return;
+        // A secret in a URL is logged as written, percent-encoded (html.url_encode) or as Uri prints it.
+        foreach (var form in new[] { value, Uri.EscapeDataString(value) })
+        {
+            found.Add(form);
+            if (Uri.TryCreate(UrlStart + form, UriKind.Absolute, out var uri))
+                found.UnionWith(new[] { uri.ToString()[UrlStart.Length..], uri.AbsoluteUri[UrlStart.Length..] }.Where(f => f.Length >= MinLength));
+        }
     }
 }

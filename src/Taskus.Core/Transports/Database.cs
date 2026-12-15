@@ -39,6 +39,10 @@ public sealed class DbSource(SqlDialect dialect, string connection, string query
         await using var command = db.CreateCommand();
         command.CommandText = query;
         await using var reader = await command.ExecuteReaderAsync(ct);
+        var duplicates = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName)
+            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (duplicates.Count > 0)
+            log.Warning("The query returns more than one column named {Columns}: only the last one is read, give them different aliases", duplicates);
         var number = 0;
         var finished = false;
         try
@@ -203,12 +207,19 @@ internal static class DbValues
                 _ when type == typeof(string) => System.Convert.ToString(value, CultureInfo.InvariantCulture)!,
                 string s when type == typeof(DateTime) => ParseDate(s),
                 double d when type == typeof(DateTime) => DateTime.FromOADate(d),
+                DateOnly d when type == typeof(DateTime) => d.ToDateTime(default),
+                // Npgsql reports date and time columns as DateOnly and TimeOnly.
+                string or double or DateTime when type == typeof(DateOnly) => DateOnly.FromDateTime(ToDateTime(value)),
+                string s when type == typeof(TimeOnly) => TimeOnly.Parse(s, CultureInfo.InvariantCulture),
+                TimeSpan t when type == typeof(TimeOnly) => TimeOnly.FromTimeSpan(t),
+                double or DateTime when type == typeof(TimeOnly) => TimeOnly.FromDateTime(ToDateTime(value)),
                 string s when type == typeof(Guid) => Guid.Parse(s),
                 string s when type == typeof(bool) => ParseBool(s),
                 // Not ChangeType: it reads the comma in "12,50" as a thousands separator and gives 1250.
                 string s when type == typeof(decimal) => decimal.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture),
                 string s when type == typeof(double) => double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture),
                 string s when type == typeof(float) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture),
+                double or float or decimal when IsInteger(type) && !IsWhole(value) => throw new FormatException(), // ChangeType rounds 12.7 to 13
                 _ => System.Convert.ChangeType(value, type, CultureInfo.InvariantCulture),
             };
         }
@@ -218,6 +229,19 @@ internal static class DbValues
             return Result.Failure<object>($"'{value}' cannot be converted to {dataType}");
         }
     }
+
+    private static DateTime ToDateTime(object value) => value switch
+    {
+        string s => ParseDate(s),
+        double d => DateTime.FromOADate(d),
+        _ => (DateTime)value,
+    };
+
+    private static bool IsInteger(Type type) => Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.UInt64;
+
+    // The tolerance accepts floating-point noise of Excel formulas: 28.999999999999996 is 29.
+    private static bool IsWhole(object value) =>
+        System.Convert.ToDouble(value, CultureInfo.InvariantCulture) is var number && Math.Abs(number - Math.Round(number)) < 1e-6;
 
     // Invariant DateTime.Parse reads 03.04.2026 and 03/04/2026 month first; only ISO 8601 text has one reading.
     private static DateTime ParseDate(string s) =>

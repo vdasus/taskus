@@ -48,6 +48,8 @@ public static class TaskValidation
                 {
                     if (field.Length == 0)
                         context.AddFailure("field names must not be empty");
+                    else if (text is null)
+                        context.AddFailure($"field '{field}': has no value; write '' for an empty text");
                     else if (TaskTemplate.Parse(text) is { IsFailure: true } parsed)
                         context.AddFailure($"field '{field}': {parsed.Error}");
                 }

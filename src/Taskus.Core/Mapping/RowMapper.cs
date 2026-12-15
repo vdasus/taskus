@@ -5,7 +5,12 @@ public sealed class RowMapper
 {
     private readonly IReadOnlyList<(string Field, TaskTemplate Template)> fields;
 
+    private readonly HashSet<string> missing = [];
+
     private RowMapper(IReadOnlyList<(string Field, TaskTemplate Template)> fields) => this.fields = fields;
+
+    /// <summary>Source fields that templates read but a mapped row did not have, e.g. a renamed column. They were read as null.</summary>
+    public IReadOnlyCollection<string> MissingFields => missing;
 
     /// <summary>An empty map passes source rows through unchanged.</summary>
     public static Result<RowMapper> Create(IEnumerable<KeyValuePair<string, string>> map)
@@ -31,7 +36,7 @@ public sealed class RowMapper
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (field, template) in fields)
         {
-            var value = template.Evaluate($"map.{field}", variables);
+            var value = template.Evaluate($"map.{field}", variables, missing);
             if (value.IsFailure)
                 return Result.Failure<Row>(value.Error);
             result[field] = value.Value;

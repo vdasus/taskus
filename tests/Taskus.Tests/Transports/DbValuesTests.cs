@@ -110,4 +110,45 @@ public class DbValuesTests
 
         result.Value.Should().Be(new DateTime(2026, 4, 3, hour, hour == 0 ? 0 : 30, 0));
     }
+
+    public static TheoryData<object, object> DateAndTimeValues => new()
+    {
+        { "2026-04-03", new DateOnly(2026, 4, 3) },
+        { new DateTime(2026, 4, 3, 10, 30, 0), new DateOnly(2026, 4, 3) },
+        { new DateTime(2026, 4, 3).ToOADate(), new DateOnly(2026, 4, 3) },
+        { new DateOnly(2026, 4, 3), new DateTime(2026, 4, 3) },
+        { "10:30", new TimeOnly(10, 30) },
+        { new TimeSpan(10, 30, 0), new TimeOnly(10, 30) },
+        { new DateTime(2026, 4, 3, 10, 30, 0), new TimeOnly(10, 30) },
+        { 0.4375, new TimeOnly(10, 30) },
+    };
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [MemberData(nameof(DateAndTimeValues))]
+    public void Convert_ToDateOnlyAndTimeOnlyColumns(object value, object expected)
+    {
+        DbValues.Convert(value, expected.GetType(), "date").Value.Should().Be(expected);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("03.04.2026", typeof(DateOnly))]
+    [InlineData("half past ten", typeof(TimeOnly))]
+    [InlineData(12.7, typeof(int))]
+    [InlineData(12.5, typeof(long))]
+    [InlineData(double.NaN, typeof(int))]
+    public void Convert_ValueThatWouldChange_Fails(object value, Type type)
+    {
+        DbValues.Convert(value, type, "column type").IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Convert_FloatingPointNoise_IsAWholeNumber()
+    {
+        DbValues.Convert(0.29 * 100, typeof(int), "integer").Value.Should().Be(29);
+    }
 }

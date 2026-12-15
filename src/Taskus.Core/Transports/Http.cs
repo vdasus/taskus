@@ -88,7 +88,7 @@ public sealed class HttpEndpoint
             using (response)
             {
                 // An HTML error page says nothing useful in a log line; API error bodies (JSON, text) do.
-                var body = response.Content.Headers.ContentType?.MediaType == "text/html" ? "" : await response.Content.ReadAsStringAsync(ct);
+                var body = response.Content.Headers.ContentType?.MediaType == "text/html" ? "" : await ReadTextAsync(response.Content, ct);
                 var detail = body.Length > ErrorBodyLength ? body[..ErrorBodyLength] + "..." : body;
                 return Result.Failure<HttpResponseMessage>($"{Method} {target}: HTTP {(int)response.StatusCode} {response.ReasonPhrase} {detail}".TrimEnd());
             }
@@ -100,6 +100,19 @@ public sealed class HttpEndpoint
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
             return Result.Failure<HttpResponseMessage>($"{Method} {target}: timed out after {client.Timeout.TotalSeconds:0.#} s");
+        }
+    }
+
+    // ReadAsStringAsync throws on a charset .NET does not know ("utf8", "windows-1257"): one such answer would end the whole unit.
+    private static async Task<string> ReadTextAsync(HttpContent content, CancellationToken ct)
+    {
+        try
+        {
+            return await content.ReadAsStringAsync(ct);
+        }
+        catch (InvalidOperationException)
+        {
+            return Encoding.UTF8.GetString(await content.ReadAsByteArrayAsync(ct));
         }
     }
 

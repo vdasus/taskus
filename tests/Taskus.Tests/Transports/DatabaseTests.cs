@@ -134,6 +134,42 @@ public class DatabaseTests(PostgresContainer db) : IClassFixture<PostgresContain
     [Fact]
     [Trait("Category", "Integration")]
     [Trait("Category", "Docker")]
+    [Trait("Priority", "High")]
+    public async Task Postgres_DateAndTimeColumns_WriteAndReadBack()
+    {
+        var (dialect, connection) = await ConnectAsync("postgres");
+        var table = await CreateTableAsync("day date, at time, seen timestamptz");
+        var row = new Dictionary<string, object?> { ["day"] = new DateTime(2026, 4, 3), ["at"] = "10:30", ["seen"] = new DateTime(2026, 4, 3, 12, 0, 0) };
+
+        await using (var session = (await new DbSink(dialect, connection, table, TransactionScope.PerRow, Logger.None).OpenAsync("unit", Ct)).Value)
+        {
+            var written = await session.WriteAsync(row, Ct);
+            written.IsSuccess.Should().BeTrue(written.IsFailure ? written.Error : "");
+        }
+
+        var read = (await new DbSource(dialect, connection, $"select * from {table}", Logger.None).Units().Single().Rows.ToListAsync(Ct)).Single().Values;
+        read["day"].Should().Be(new DateOnly(2026, 4, 3));
+        read["at"].Should().Be(new TimeOnly(10, 30));
+        ((DateTime)read["seen"]!).ToLocalTime().Should().Be(new DateTime(2026, 4, 3, 12, 0, 0));
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [Trait("Category", "Docker")]
+    public async Task Source_TwoColumnsWithOneName_Warns()
+    {
+        var (dialect, connection) = await ConnectAsync("postgres");
+        var log = new CollectingSink();
+
+        await new DbSource(dialect, connection, "select 1 as id, 2 as id, 3 as other", log.Logger()).Units().Single().Rows.ToListAsync(Ct);
+
+        log.Events.Should().ContainSingle(e => e.Level == Serilog.Events.LogEventLevel.Warning)
+            .Which.RenderMessage().Should().Contain("[\"id\"]");
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [Trait("Category", "Docker")]
     public async Task Source_StoppedEarly_DoesNotReadTheRestOfTheResult()
     {
         var (dialect, connection) = await ConnectAsync("postgres");
@@ -170,12 +206,12 @@ public class DatabaseTests(PostgresContainer db) : IClassFixture<PostgresContain
         return (OdbcDialect.Instance, connection);
     }
 
-    private async Task<string> CreateTableAsync()
+    private async Task<string> CreateTableAsync(string columns = "code text, amount numeric, issued timestamp, active boolean")
     {
         var table = $"t_{Guid.NewGuid():N}";
         await using var connection = new NpgsqlConnection(db.Connection);
         await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand($"create table {table} (code text, amount numeric, issued timestamp, active boolean)", connection);
+        await using var command = new NpgsqlCommand($"create table {table} ({columns})", connection);
         await command.ExecuteNonQueryAsync(Ct);
         return table;
     }

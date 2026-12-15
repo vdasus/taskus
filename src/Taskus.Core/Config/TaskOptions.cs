@@ -5,6 +5,7 @@ namespace Taskus.Config;
 
 // The task file model. These records are bound from YAML, checked by TaskValidation,
 // and exported as the JSON Schema of task files (TaskSchema), so descriptions here reach the editor.
+// An empty section ("map:" with every line commented out) is null in YAML; "value ??" reads it as not set.
 
 public enum ErrorPolicy { Stop, Continue }
 
@@ -31,7 +32,7 @@ public sealed record TaskOptions
     public required SourceOptions Source { get; init; }
 
     [Description("Target field name to Scriban template over 'row'. A single {{ expression }} keeps its type. Empty: rows pass through unchanged.")]
-    public Dictionary<string, string> Map { get; init; } = [];
+    public Dictionary<string, string> Map { get; init => field = value ?? []; } = [];
 
     [Description("Where mapped rows go.")]
     public required SinkOptions Sink { get; init; }
@@ -43,13 +44,13 @@ public sealed record TaskOptions
     public int MaxErrors { get; init; } = 100;
 
     [Description("Run report: saved as .xlsx and/or mailed.")]
-    public ReportOptions Report { get; init; } = new();
+    public ReportOptions Report { get; init => field = value ?? new(); } = new();
 
     [Description("SMTP server for the smtp sink and the report mail. Usually ${secret:name}.")]
     public SmtpOptions? Smtp { get; init; }
 
     [Description("Row fields whose values are logged as *** (trace and dry-run logs).")]
-    public List<string> LogExclude { get; init; } = [];
+    public List<string> LogExclude { get; init => field = value ?? []; } = [];
 }
 
 public sealed record ReportOptions
@@ -179,7 +180,7 @@ public sealed record HttpSourceOptions : SourceOptions, IHttpEndpointOptions
     public string? Items { get; init; }
 
     [Description("Request headers. Content-Type replaces the default.")]
-    public Dictionary<string, string> Headers { get; init; } = [];
+    public Dictionary<string, string> Headers { get; init => field = value ?? []; } = [];
 
     [Description("Seconds per attempt. Default 100.")]
     public double Timeout { get; init; } = 100;
@@ -256,7 +257,7 @@ public sealed record HttpSinkOptions : SinkOptions, IHttpEndpointOptions
     public string? Body { get; init; }
 
     [Description("Request headers. Content-Type replaces the default application/json.")]
-    public Dictionary<string, string> Headers { get; init; } = [];
+    public Dictionary<string, string> Headers { get; init => field = value ?? []; } = [];
 
     [Description("Seconds per attempt. Default 100.")]
     public double Timeout { get; init; } = 100;

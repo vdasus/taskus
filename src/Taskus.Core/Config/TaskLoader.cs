@@ -26,7 +26,7 @@ public static partial class TaskLoader
     {
         if (root[section] is not JsonObject settings)
             return root.ContainsKey(section) ? Result.Failure($"{section}: must be a mapping") : Result.Success(); // missing: binding reports it
-        var type = settings["type"]?.GetValue<string>().ToLowerInvariant();
+        var type = settings["type"] is JsonValue value && value.TryGetValue<string>(out var text) ? text.ToLowerInvariant() : null;
         if (type is null || !types.Contains(type))
             return Result.Failure($"{section}.type: {(type is null ? "is required" : $"unknown type '{type}'")} ({string.Join(" | ", types)})");
         settings["type"] = type; // the discriminator is matched case-sensitively

@@ -39,13 +39,25 @@ public sealed partial class TaskTemplate
     }
 
     /// <summary>Evaluates with the given top-level variables, e.g. <c>row</c>.</summary>
-    public Result<object?> Evaluate(string where, IReadOnlyDictionary<string, object?> variables)
+    /// <param name="missing">Receives the names of <c>row</c> fields the template reads but the row does not have; they read as null.</param>
+    public Result<object?> Evaluate(string where, IReadOnlyDictionary<string, object?> variables, ISet<string>? missing = null)
     {
         var globals = new ScriptObject();
         foreach (var (name, value) in variables)
             globals[name] = value is Row row ? ToScript(row) : value;
 
-        var context = new TemplateContext { MemberRenamer = member => member.Name };
+        var context = new Context { MemberRenamer = member => member.Name };
+        if (missing is not null)
+        {
+            context.TryGetMember = (TemplateContext _, SourceSpan _, object target, string member, out object? value) =>
+            {
+                if (ReferenceEquals(target, globals["row"]))
+                    missing.Add(member);
+                value = null;
+                return false;
+            };
+        }
+
         context.PushGlobal(globals);
         try
         {
@@ -65,5 +77,12 @@ public sealed partial class TaskTemplate
             result[key] = value;
         result.IsReadOnly = true;
         return result;
+    }
+
+    // Npgsql gives DateOnly for a date column; the date functions of Scriban take only DateTime.
+    private sealed class Context : TemplateContext
+    {
+        public override object? ToObject(SourceSpan span, object? value, Type destinationType) =>
+            base.ToObject(span, value is DateOnly date && (destinationType == typeof(DateTime) || destinationType == typeof(DateTime?)) ? date.ToDateTime(default) : value, destinationType);
     }
 }

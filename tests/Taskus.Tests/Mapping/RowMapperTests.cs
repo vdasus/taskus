@@ -78,4 +78,27 @@ public class RowMapperTests
         result.IsFailure.Should().BeTrue();
         result.Error.Should().StartWith("map.x");
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    public void Map_FieldNotInRow_IsListedAsMissing()
+    {
+        var mapper = Mapper(("code", "{{ row.code }}"), ("name", "{{ row['Client name'] }}"), ("id", "{{ row.Id }}"), ("city", "{{ row.City }}"));
+
+        var row = mapper.Map(new Dictionary<string, object?> { ["Code"] = "K-1", ["Id"] = 7, ["City"] = null }).Value;
+
+        row["code"].Should().BeNull();
+        mapper.MissingFields.Should().BeEquivalentTo("code", "Client name");
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    public void Map_DateOnly_WorksWithDateFunctions()
+    {
+        var mapper = Mapper(("date", "{{ row.issued | date.to_string '%Y-%m-%d' }}"));
+
+        mapper.Map(new Dictionary<string, object?> { ["issued"] = new DateOnly(2026, 4, 3) }).Value["date"].Should().Be("2026-04-03");
+    }
 }

@@ -12,6 +12,7 @@ public sealed class Runner(
     IReadOnlyCollection<string>? logExclude = null)
 {
     private const int DryRunRowsLogged = 10;
+    private readonly HashSet<string> warnedMissing = [];
     private readonly HashSet<string> hidden = new(logExclude ?? [], StringComparer.OrdinalIgnoreCase);
 
     public async Task<RunReport> RunAsync(bool dryRun, CancellationToken ct)
@@ -136,7 +137,9 @@ public sealed class Runner(
         if (!report.Completed && session is { KeepsNothingOnFailure: true })
             report.Written = 0;
 
-        if (!dryRun)
+        // No session: the sink did not open (an exception, e.g. a mail server without STARTTLS) and nothing was read.
+        // The input stays for the next run, as with an open that returned a failure.
+        if (session is not null)
         {
             try
             {
@@ -157,6 +160,8 @@ public sealed class Runner(
     private async Task<Result> WriteAsync(ISinkSession? session, string unit, SourceRow row, UnitReport report, CancellationToken ct)
     {
         var mapped = mapper.Map(row.Values);
+        foreach (var field in mapper.MissingFields.Where(warnedMissing.Add))
+            log.Warning("{Task}: {Unit} row {Row} has no field {Field}; the map reads it as empty. Field names are case-sensitive", task, unit, row.Number, field);
         if (mapped.IsFailure)
             return mapped;
         log.Verbose("{Task}: {Unit} row {Row} mapped: {@Values}", task, unit, row.Number, Hide(mapped.Value));

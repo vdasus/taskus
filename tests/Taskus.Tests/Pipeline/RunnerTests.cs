@@ -206,4 +206,33 @@ public class RunnerTests
         await session.Received(1).WriteAsync(Arg.Any<Row>(), Arg.Any<CancellationToken>());
         await session.DidNotReceive().CompleteAsync(Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    public async Task SinkOpenThrows_FailsUnitAndLeavesInputForNextRun()
+    {
+        sink.OpenAsync(default!, TestContext.Current.CancellationToken).ReturnsForAnyArgs<Result<ISinkSession>>(_ => throw new NotSupportedException("no STARTTLS"));
+
+        var report = await Runner(ErrorPolicy.Continue, 100, Unit("a", 1)).RunAsync(false, TestContext.Current.CancellationToken);
+
+        report.Units.Single().Should().BeEquivalentTo(new { Read = 0, Completed = false, Failure = "no STARTTLS" });
+        done.Should().BeEmpty("nothing was read, so the file must not go to failed");
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    public async Task MapReadsMissingField_WarnsOncePerRun()
+    {
+        var source = Substitute.For<ISource>();
+        source.Units().Returns([Unit("a", 1, 2), Unit("b", 3)]);
+        var log = new CollectingSink();
+        var mapper = RowMapper.Create([KeyValuePair.Create("code", "{{ row.Code }}")]).Value;
+
+        await new Runner("t", source, mapper, sink, ErrorPolicy.Stop, 100, log.Logger()).RunAsync(false, TestContext.Current.CancellationToken);
+
+        log.Events.Where(e => e.Level == Serilog.Events.LogEventLevel.Warning).Should().ContainSingle()
+            .Which.RenderMessage().Should().Contain("\"a\" row 1 has no field \"Code\"");
+    }
 }

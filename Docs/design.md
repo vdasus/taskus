@@ -57,7 +57,7 @@ same task that starts meanwhile, for example because the previous scheduled run 
 with an error and exit code `1`: two runs would read the same input files and write every row twice. A dry run
 and `validate` take no lock.
 
-Ctrl+C stops the run. A unit whose sink keeps nothing on failure (a transaction `all`, the Excel sink) stops at
+Ctrl+C or SIGTERM (`systemctl stop`, `docker stop`) stops the run. A unit whose sink keeps nothing on failure (a transaction `all`, the Excel sink) stops at
 once: the transaction is rolled back, and the input stays for the next run. A unit whose sink keeps every written
 row (row by row inserts, HTTP, SMTP) is finished first and its input is moved, because the next run would write
 those rows again. A second Ctrl+C ends the process at once, also during a hung database call.
@@ -126,8 +126,8 @@ After a file is processed it moves:
 - to `processed` when the sink completed it, including a `continue` run that skipped some rows (the report lists
   them; moving such a file to `failed` and running it again would duplicate the rows already written);
 - to `failed` when the unit stopped or was rolled back;
-- nowhere when the sink could not open (database or mail server unreachable): nothing was read, so the next run
-  retries the file.
+- nowhere when the sink could not open (database or mail server unreachable, an expired certificate, no STARTTLS):
+  nothing was read, so the next run retries the file.
 
 If the move itself fails (no rights on the target folder, the file is locked), the unit is reported as failed with
 "input not moved, the next run reads it again" and the run goes on with the next file. The rows are already
@@ -140,7 +140,8 @@ leave it out only for tasks that are run by hand. When `processed` is set and th
 place, and every next run would write the rows before the failed one again. A name clash in the target
 folder adds a timestamp to the file name.
 
-A `postgres` or `odbc` source is one unit: the result of `query`. An `http` source is one unit: one API response.
+A `postgres` or `odbc` source is one unit: the result of `query`. When two result columns share a name, only the last
+one is read and the log gets a warning; give them aliases. An `http` source is one unit: one API response.
 
 ### Units
 
@@ -154,7 +155,8 @@ Without `map`, source rows pass to the sink unchanged.
 
 A value that is a single `{{ expression }}` keeps the type of the expression (number, date, null), so a database
 sink receives typed values. Any other value renders to text. Field names are case-sensitive inside templates:
-`row.Code` reads the column `Code`; `row['Client name']` reads a name with spaces.
+`row.Code` reads the column `Code`; `row['Client name']` reads a name with spaces. A field that the row does not
+have, such as a renamed Excel column, reads as empty; the log gets one warning per field and run.
 
 Scriban rules to keep in mind: arithmetic on text fails the row (`"x" - 1`), except `*`, which repeats text
 (`"x" * 2` is `"xx"`). A member of a null object fails the row (`row.company.name` when `company` is null);
@@ -190,8 +192,9 @@ from the table and converts values to them: text to numbers, dates and booleans 
 numbers to dates, empty text to `null` for non-text columns. Dates without a time zone are taken as local time.
 A number written as text needs a decimal point: `12.50`. Text with a comma, `12,50` or `1,250`, is a row error,
 because it cannot be told whether the comma separates decimals or thousands. A date written as text must be ISO 8601:
-`2026-04-03` or `2026-04-03 10:30`. Other text, such as `03.04.2026` or `03/04/2026`, is a row error, because it
-cannot be told whether the day or the month comes first.
+`2026-04-03` or `2026-04-03 10:30`. A time column takes `10:30` or an Excel time. Other text, such as `03.04.2026` or `03/04/2026`, is a row error, because it
+cannot be told whether the day or the month comes first. A number with a fraction (`12.7`) for an integer column is
+a row error too, not rounded.
 
 Batches with a `batchSize` are not supported; add them when a task needs them.
 
@@ -385,7 +388,8 @@ Row values appear only at `Trace` and in the first ten rows of a dry run. Sinks 
   the error texts of the run report (`.xlsx` and e-mail). This covers, for example, a token in a URL
   (`?key=${secret:api_token}`), which appears in HTTP error messages. Masked are: every top-level text secret,
   values of keys named like `password`, `pwd`, `token`, `secret`, `key` inside secret mappings, and `Password=`
-  parts of connection strings. Values shorter than four characters are not masked.
+  parts of connection strings. The percent-encoded form (`html.url_encode`) is masked as well. Values shorter than
+  four characters are not masked.
 - `logExclude` lists row fields whose values are replaced with `***` wherever rows are logged (trace and dry run):
 
   ```yaml

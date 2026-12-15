@@ -67,7 +67,12 @@ internal static class YamlJson
         {
             var stream = new YamlStream();
             stream.Load(new StringReader(text));
-            return stream.Documents.Count == 0 ? Result.Success<JsonNode?>(null) : Convert(stream.Documents[0].RootNode);
+            return stream.Documents.Count switch
+            {
+                0 => Result.Success<JsonNode?>(null),
+                1 => Convert(stream.Documents[0].RootNode),
+                _ => Result.Failure<JsonNode?>("a file holds one YAML document; move what follows the '---' line to its own file"),
+            };
         }
         catch (YamlException ex)
         {

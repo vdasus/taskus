@@ -1,6 +1,7 @@
 using Optionus;
 using System.IO.Abstractions;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Serilog;
 using Serilog.Events;
@@ -134,6 +135,12 @@ Console.CancelKeyPress += (_, e) =>
     e.Cancel = !cts.IsCancellationRequested; // a second Ctrl+C ends the process: a hung ODBC call ignores the token
     cts.Cancel();
 };
+// systemctl stop, docker stop: without this the process ends in the middle of a unit and the next run writes its rows again.
+using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal =>
+{
+    signal.Cancel = !cts.IsCancellationRequested;
+    cts.Cancel();
+});
 
 try
 {
