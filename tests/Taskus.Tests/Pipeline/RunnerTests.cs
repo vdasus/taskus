@@ -235,4 +235,22 @@ public class RunnerTests
         log.Events.Where(e => e.Level == Serilog.Events.LogEventLevel.Warning).Should().ContainSingle()
             .Which.RenderMessage().Should().Contain("\"a\" row 1 has no field \"Code\"");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("{{ row.Code ?? 0 }}")]
+    [InlineData("{{ row.Code.length - 1 }}")]
+    public async Task MapReadsMissingField_SourceWithFixedFields_FailsTheRow(string template)
+    {
+        var source = Substitute.For<ISource>();
+        source.HasFixedFields.Returns(true);
+        source.Units().Returns([Unit("a", 1, 2)]);
+        var mapper = RowMapper.Create([KeyValuePair.Create("code", template)]).Value;
+
+        var report = await new Runner("t", source, mapper, sink, ErrorPolicy.Stop, 100, Logger.None).RunAsync(false, TestContext.Current.CancellationToken);
+
+        report.Units.Single().Errors.Should().Equal(new RowError(1, "the source has no field 'Code'; field names are case-sensitive"));
+        await session.DidNotReceiveWithAnyArgs().WriteAsync(default!, TestContext.Current.CancellationToken);
+    }
 }

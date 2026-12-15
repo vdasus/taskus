@@ -9,7 +9,7 @@ public sealed class RowMapper
 
     private RowMapper(IReadOnlyList<(string Field, TaskTemplate Template)> fields) => this.fields = fields;
 
-    /// <summary>Source fields that templates read but a mapped row did not have, e.g. a renamed column. They were read as null.</summary>
+    /// <summary>Source fields that templates read but the last mapped row did not have, e.g. a renamed column. They were read as null.</summary>
     public IReadOnlyCollection<string> MissingFields => missing;
 
     /// <summary>An empty map passes source rows through unchanged.</summary>
@@ -29,6 +29,7 @@ public sealed class RowMapper
 
     public Result<Row> Map(Row row)
     {
+        missing.Clear();
         if (fields.Count == 0)
             return Result.Success(row);
 

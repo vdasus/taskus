@@ -155,8 +155,10 @@ Without `map`, source rows pass to the sink unchanged.
 
 A value that is a single `{{ expression }}` keeps the type of the expression (number, date, null), so a database
 sink receives typed values. Any other value renders to text. Field names are case-sensitive inside templates:
-`row.Code` reads the column `Code`; `row['Client name']` reads a name with spaces. A field that the row does not
-have, such as a renamed Excel column, reads as empty; the log gets one warning per field and run.
+`row.Code` reads the column `Code`; `row['Client name']` reads a name with spaces. A field that the source
+does not have, such as a renamed column, fails the row for the `excel`, `postgres` and `odbc` sources, also in
+`{{ row.Limit ?? 0 }}`: `??` is for empty values, not for missing columns. JSON objects may leave fields out, so for the
+`http` source such a field reads as empty and the log gets one warning per field and run.
 
 Scriban rules to keep in mind: arithmetic on text fails the row (`"x" - 1`), except `*`, which repeats text
 (`"x" * 2` is `"xx"`). A member of a null object fails the row (`row.company.name` when `company` is null);

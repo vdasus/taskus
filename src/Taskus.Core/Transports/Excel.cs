@@ -10,6 +10,8 @@ namespace Taskus.Transports;
 /// <summary>Every file matching <c>pattern</c> in <c>folder</c> is one unit. The first sheet row holds the field names.</summary>
 public sealed class ExcelSource(IFileSystem fs, string folder, string pattern, string? sheet, string? processed, string? failed, ILogger log) : ISource
 {
+    public bool HasFixedFields => true;
+
     public IEnumerable<SourceUnit> Units()
     {
         var files = fs.Directory.EnumerateFiles(folder, pattern)

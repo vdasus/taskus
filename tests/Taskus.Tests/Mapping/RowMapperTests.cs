@@ -101,4 +101,16 @@ public class RowMapperTests
 
         mapper.Map(new Dictionary<string, object?> { ["issued"] = new DateOnly(2026, 4, 3) }).Value["date"].Should().Be("2026-04-03");
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void MissingFields_AreOfTheLastRowOnly()
+    {
+        var mapper = Mapper(("code", "{{ row.Code }}"));
+
+        mapper.Map(new Dictionary<string, object?>());
+        mapper.Map(new Dictionary<string, object?> { ["Code"] = "K-1" });
+
+        mapper.MissingFields.Should().BeEmpty();
+    }
 }

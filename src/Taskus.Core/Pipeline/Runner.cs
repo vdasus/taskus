@@ -160,6 +160,9 @@ public sealed class Runner(
     private async Task<Result> WriteAsync(ISinkSession? session, string unit, SourceRow row, UnitReport report, CancellationToken ct)
     {
         var mapped = mapper.Map(row.Values);
+        // Before the map error: a missing field is often what caused it.
+        if (source.HasFixedFields && mapper.MissingFields.Count > 0)
+            return Result.Failure($"the source has no field {string.Join(", ", mapper.MissingFields.Select(f => $"'{f}'"))}; field names are case-sensitive");
         foreach (var field in mapper.MissingFields.Where(warnedMissing.Add))
             log.Warning("{Task}: {Unit} row {Row} has no field {Field}; the map reads it as empty. Field names are case-sensitive", task, unit, row.Number, field);
         if (mapped.IsFailure)

@@ -25,6 +25,8 @@ public abstract class SqlDialect
 /// <summary>The result of <c>query</c> is one unit.</summary>
 public sealed class DbSource(SqlDialect dialect, string connection, string query, ILogger log) : ISource
 {
+    public bool HasFixedFields => true;
+
     public IEnumerable<SourceUnit> Units()
     {
         yield return new SourceUnit("query", ReadAsync(), _ => { });

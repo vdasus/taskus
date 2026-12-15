@@ -11,6 +11,12 @@ public sealed record SourceUnit(string Name, IAsyncEnumerable<SourceRow> Rows, A
 
 public interface ISource
 {
+    /// <summary>
+    /// True when every row has the same fields (a sheet, a query result): a field the map reads but the row does not have
+    /// is then a mistake and fails the row. False when a row may leave fields out, as JSON objects do.
+    /// </summary>
+    bool HasFixedFields => false;
+
     IEnumerable<SourceUnit> Units();
 }
 
