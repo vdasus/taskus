@@ -8,8 +8,8 @@ namespace Taskus.Tests.Transports;
 
 public class ExcelSourceTests
 {
-    // Row 2 stores only its first cell, as Excel does for cells that were never filled.
-    private static void WriteSparseWorkbook(string file)
+    // The data row stores only its first cell, as Excel does for cells that were never filled.
+    private static void WriteSparseWorkbook(string file, int dataRow = 2)
     {
         using var zip = ZipFile.Open(file, ZipArchiveMode.Create);
         void Add(string name, string xml)
@@ -25,7 +25,7 @@ public class ExcelSourceTests
         Add("xl/_rels/workbook.xml.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""");
         Add("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" +
             $"<row r=\"1\">{Cell("A1", "Code")}{Cell("B1", "City")}{Cell("C1", "Limit")}</row>" +
-            $"<row r=\"2\">{Cell("A2", "K-1")}</row></sheetData></worksheet>");
+            $"<row r=\"{dataRow}\">{Cell($"A{dataRow}", "K-1")}</row></sheetData></worksheet>");
     }
 
     [Theory]
@@ -48,6 +48,20 @@ public class ExcelSourceTests
         unit.Read.Should().Be(1);
         unit.Errors.Select(e => e.Message).Should().Equal(error is null ? [] : [error]);
         unit.Completed.Should().Be(error is null);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [Trait("Priority", "High")]
+    public void RowFarBelowTheHeader_IsRead()
+    {
+        using var temp = new TempFolder();
+        WriteSparseWorkbook(temp.File("in.xlsx"), dataRow: 50_000);
+
+        var row = Taskus.Transports.ExcelSource.ReadFile(new FileSystem(), temp.File("in.xlsx"), null).Should().ContainSingle().Subject;
+
+        row.Number.Should().Be(50_000);
+        row.Values["Code"].Should().Be("K-1");
     }
 
     [Fact]

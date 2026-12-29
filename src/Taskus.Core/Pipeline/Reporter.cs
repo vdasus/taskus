@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using System.Text;
+using MailKit;
 using MimeKit;
 using MiniExcelLibs;
 using Serilog;

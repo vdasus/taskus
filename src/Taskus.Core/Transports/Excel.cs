@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using MiniExcelLibs;
+using MiniExcelLibs.OpenXml;
 using Serilog;
 using Taskus.Config;
 using Taskus.Mapping;
@@ -10,6 +11,9 @@ namespace Taskus.Transports;
 /// <summary>Every file matching <c>pattern</c> in <c>folder</c> is one unit. The first sheet row holds the field names.</summary>
 public sealed class ExcelSource(IFileSystem fs, string folder, string pattern, string? sheet, string? processed, string? failed, ILogger log) : ISource
 {
+    // MiniExcel 2 stops at 100,000 empty cells by default; a stray cell far below the data must not fail the file.
+    private static readonly OpenXmlConfiguration ReadSettings = new() { MaxSynthesizedCells = null };
+
     public bool HasFixedFields => true;
 
     public IEnumerable<SourceUnit> Units()
@@ -41,7 +45,7 @@ public sealed class ExcelSource(IFileSystem fs, string folder, string pattern, s
     private void WarnAboutDuplicateHeaders(string file)
     {
         using var stream = fs.File.OpenRead(file);
-        var header = stream.Query(useHeaderRow: false, sheetName: sheet, excelType: ExcelType.XLSX).Cast<IDictionary<string, object?>>().FirstOrDefault();
+        var header = stream.Query(useHeaderRow: false, sheetName: sheet, excelType: ExcelType.XLSX, configuration: ReadSettings).Cast<IDictionary<string, object?>>().FirstOrDefault();
         var duplicates = (header?.Values ?? []).Select(v => v?.ToString()).Where(name => !string.IsNullOrEmpty(name))
             .GroupBy(name => name).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         if (duplicates.Count > 0)
@@ -53,7 +57,7 @@ public sealed class ExcelSource(IFileSystem fs, string folder, string pattern, s
     {
         var number = 1; // row 1 is the header
         using var stream = fs.File.OpenRead(file);
-        foreach (IDictionary<string, object?> row in stream.Query(useHeaderRow: true, sheetName: sheet, excelType: ExcelType.XLSX))
+        foreach (IDictionary<string, object?> row in stream.Query(useHeaderRow: true, sheetName: sheet, excelType: ExcelType.XLSX, configuration: ReadSettings))
         {
             number++;
             if (row.Values.All(v => v is null || v is string { Length: 0 }))

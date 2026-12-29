@@ -555,38 +555,38 @@ All dependencies are free and open source. Versions are pinned in `Directory.Pac
 
 | Package                                 | Version | License      | Use                                  |
 |-----------------------------------------|---------|--------------|--------------------------------------|
-| Optionus                                | 0.9.0   | MIT          | Command-line parsing                 |
-| Polly.Core                              | 8.8.1   | BSD-3-Clause | HTTP retries                         |
+| Optionus                                | 2.0.0   | MIT          | Command-line parsing                 |
+| Polly.Core                              | 8.9.1   | BSD-3-Clause | HTTP retries                         |
 | YamlDotNet                              | 18.1.2  | MIT          | Task and secrets files               |
-| System.IO.Abstractions                  | 22.3.0  | MIT          | File system access, testable         |
+| System.IO.Abstractions                  | 23.1.1  | MIT          | File system access, testable         |
 | FluentValidation                        | 12.2.0  | Apache-2.0   | Task file rules                      |
-| Scriban                                 | 7.5.3   | BSD-2-Clause | Mapping expressions and templates    |
-| Npgsql                                  | 10.0.3  | PostgreSQL   | PostgreSQL source and sink           |
-| System.Data.Odbc                        | 10.0.14 | MIT          | ODBC source and sink                 |
-| System.Security.Cryptography.ProtectedData | 10.0.14 | MIT       | `secrets.sec` (Windows DPAPI)        |
-| MailKit                                 | 4.18.2  | MIT          | SMTP sink and report mail            |
-| MiniExcel                               | 1.46.0  | Apache-2.0   | Excel source and sink, streaming     |
+| Scriban                                 | 7.7.0   | BSD-2-Clause | Mapping expressions and templates    |
+| Npgsql                                  | 11.0.0  | PostgreSQL   | PostgreSQL source and sink           |
+| System.Data.Odbc                        | 11.0.1  | MIT          | ODBC source and sink                 |
+| System.Security.Cryptography.ProtectedData | 11.0.1  | MIT       | `secrets.sec` (Windows DPAPI)        |
+| MailKit                                 | 5.2.1   | MIT          | SMTP sink and report mail            |
+| MiniExcel                               | 2.0.1   | Apache-2.0   | Excel source and sink, streaming     |
 | CSharpFunctionalExtensions              | 3.7.0   | MIT          | `Result`, `Maybe`                    |
-| Serilog                                 | 4.4.0   | Apache-2.0   | Logging                              |
-| Serilog.Sinks.File                      | 7.0.0   | Apache-2.0   | Log file per run                     |
-| Serilog.Sinks.Console                   | 6.1.1   | Apache-2.0   | Console log                          |
-| Serilog.Settings.Configuration          | 10.0.1  | Apache-2.0   | Logging set up from taskus.json      |
-| Microsoft.Extensions.Configuration.Json | 10.0.14 | MIT          | Reads taskus.json                    |
+| Serilog                                 | 4.4.2   | Apache-2.0   | Logging                              |
+| Serilog.Sinks.File                      | 8.0.0   | Apache-2.0   | Log file per run                     |
+| Serilog.Sinks.Console                   | 6.1.2   | Apache-2.0   | Console log                          |
+| Serilog.Settings.Configuration          | 11.0.1  | Apache-2.0   | Logging set up from taskus.json      |
+| Microsoft.Extensions.Configuration.Json | 11.0.1  | MIT          | Reads taskus.json                    |
 
 Tests:
 
 | Package                     | Version | License      |
 |-----------------------------|---------|--------------|
-| xunit.v3                    | 4.0.2   | Apache-2.0   |
-| xunit.runner.visualstudio   | 4.0.1   | Apache-2.0   |
-| Microsoft.NET.Test.Sdk      | 18.11.0 | MIT          |
+| xunit.v3                    | 4.0.4   | Apache-2.0   |
+| xunit.runner.visualstudio   | 4.0.2   | Apache-2.0   |
+| Microsoft.NET.Test.Sdk      | 18.13.0 | MIT          |
 | AutoFixture                 | 4.18.1  | MIT          |
 | AutoFixture.Xunit3          | 4.19.0  | MIT          |
 | AutoFixture.AutoNSubstitute | 4.18.1  | MIT          |
 | NSubstitute                 | 5.3.0   | BSD-3-Clause |
 | FluentAssertions            | 7.2.2   | Apache-2.0   |
-| TestableIO.System.IO.Abstractions.TestingHelpers | 22.3.0 | MIT |
-| Testcontainers.PostgreSql   | 4.16.0  | MIT          |
+| TestableIO.System.IO.Abstractions.TestingHelpers | 23.1.1 | MIT |
+| Testcontainers.PostgreSql   | 4.17.0  | MIT          |
 
 FluentAssertions is pinned to 7.x: version 8 and later use a commercial license. EPPlus is not used for the
 same reason. ClosedXML (MIT) is an alternative to MiniExcel if rich formatting is needed; it loads the whole
