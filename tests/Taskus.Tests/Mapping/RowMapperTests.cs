@@ -113,4 +113,17 @@ public class RowMapperTests
 
         mapper.MissingFields.Should().BeEmpty();
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Map_LongText_IsKeptWholeOrFails()
+    {
+        var mapper = Mapper(("x", "a{{ row.text }}"));
+
+        ((string)mapper.Map(new Dictionary<string, object?> { ["text"] = new string('z', 3_000_000) }).Value["x"]!).Length.Should().Be(3_000_001);
+
+        var tooLong = mapper.Map(new Dictionary<string, object?> { ["text"] = new string('z', 10_000_001) });
+        tooLong.IsFailure.Should().BeTrue();
+        tooLong.Error.Should().StartWith("map.x: the text is longer than");
+    }
 }

@@ -295,4 +295,11 @@ public class TaskLoaderTests
     {
         Load(yaml).Error.Should().Contain(error);
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Parse_KeyThatContainsItself_IsAnErrorNotACrash()
+    {
+        TaskLoader.Parse("? &a [*a]\n: 1\n", "t", []).IsFailure.Should().BeTrue();
+    }
 }

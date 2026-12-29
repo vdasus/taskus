@@ -111,9 +111,17 @@ public sealed class App(ILogger log, SecretMask? secretMask = null, IFileSystem?
     {
         try
         {
-            return fs.File.Open(LockFile(fs, file), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            var path = LockFile(fs, file);
+            // Read access is enough for the lock, and the file can belong to another account (one run with sudo).
+            if (fs.File.Exists(path))
+                return fs.File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+            var created = fs.File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (!OperatingSystem.IsWindows()) // a strict umask would keep other accounts from reading it
+                fs.File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            return created;
         }
-        catch (IOException ex) when (ex is not DirectoryNotFoundException)
+        catch (IOException ex) when (ex is not (DirectoryNotFoundException or FileNotFoundException))
         {
             return null;
         }

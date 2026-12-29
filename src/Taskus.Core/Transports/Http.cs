@@ -54,9 +54,12 @@ public sealed class HttpEndpoint
 
     public bool SendsBody => Method == HttpMethod.Post || Method == HttpMethod.Put || Method == HttpMethod.Patch;
 
+    internal ILogger Log => log;
+
     /// <summary>Renders <c>url</c> with the given variables and checks it is an absolute http(s) URL.</summary>
-    public Result<string> Url(IReadOnlyDictionary<string, object?> variables) =>
-        url.Evaluate($"{path}.url", variables)
+    /// <param name="missing">Receives the <c>row</c> fields the template reads but the row does not have.</param>
+    public Result<string> Url(IReadOnlyDictionary<string, object?> variables, ISet<string>? missing = null) =>
+        url.Evaluate($"{path}.url", variables, missing)
             .Map(value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "")
             .Ensure(
                 value => Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
@@ -191,26 +194,38 @@ internal sealed class Throttle(double perSecond, TimeProvider time)
 /// POST, PUT and PATCH send the mapped row as a JSON object, or the rendered <c>body</c> template when it is set;
 /// GET and DELETE send no body. Any 2xx status is success; the response body is not kept.
 /// </summary>
-public sealed class HttpSink(HttpEndpoint endpoint, TaskTemplate? body = null) : ISink
+/// <param name="optionalFields">
+/// True when rows may leave fields out (JSON rows without a map): a missing field that <c>url</c> or <c>body</c> reads is
+/// then a warning. Otherwise it is a mistake and fails the row before the call.
+/// </param>
+public sealed class HttpSink(HttpEndpoint endpoint, TaskTemplate? body = null, bool optionalFields = false) : ISink
 {
-    public Task<Result<ISinkSession>> OpenAsync(string unit, CancellationToken ct) =>
-        Task.FromResult(Result.Success<ISinkSession>(new Session(endpoint, body)));
+    private readonly HashSet<string> warned = [];
 
-    private sealed class Session(HttpEndpoint endpoint, TaskTemplate? body) : ISinkSession
+    public Task<Result<ISinkSession>> OpenAsync(string unit, CancellationToken ct) =>
+        Task.FromResult(Result.Success<ISinkSession>(new Session(endpoint, body, optionalFields, warned)));
+
+    private sealed class Session(HttpEndpoint endpoint, TaskTemplate? body, bool optionalFields, HashSet<string> warned) : ISinkSession
     {
         public bool AllOrNothing => false; // a call that reached the API cannot be undone
 
         public async Task<Result> WriteAsync(Row row, CancellationToken ct)
         {
             var variables = new Dictionary<string, object?> { ["row"] = row };
-            var target = endpoint.Url(variables);
+            var missing = new HashSet<string>();
+            var target = endpoint.Url(variables, missing);
+            if (Check(missing, "sink.url") is { IsFailure: true } urlField)
+                return urlField;
             if (target.IsFailure)
                 return target;
 
             string? text = null;
             if (endpoint.SendsBody && body is not null)
             {
-                var rendered = Body(body, variables);
+                missing.Clear();
+                var rendered = Body(body, variables, missing);
+                if (Check(missing, "sink.body") is { IsFailure: true } bodyField)
+                    return bodyField;
                 if (rendered.IsFailure)
                     return rendered;
                 text = rendered.Value;
@@ -228,10 +243,20 @@ public sealed class HttpSink(HttpEndpoint endpoint, TaskTemplate? body = null) :
             return sent;
         }
 
-        // A rendered body that is not JSON fails the row before the call, with a message that says why.
-        private static Result<string> Body(TaskTemplate body, IReadOnlyDictionary<string, object?> variables)
+        // Read as empty, a mistyped field would turn DELETE /clients/{{ row.id }} into DELETE /clients/.
+        private Result Check(HashSet<string> missing, string where)
         {
-            var rendered = body.Evaluate("sink.body", variables);
+            if (!optionalFields && missing.Count > 0)
+                return Result.Failure($"{where}: the mapped row has no field {string.Join(", ", missing.Select(f => $"'{f}'"))}; field names are case-sensitive");
+            foreach (var field in missing.Where(f => warned.Add($"{where} {f}")))
+                endpoint.Log.Warning("{Where}: a row has no field {Field}; it is read as empty. Field names are case-sensitive", where, field);
+            return Result.Success();
+        }
+
+        // A rendered body that is not JSON fails the row before the call, with a message that says why.
+        private static Result<string> Body(TaskTemplate body, IReadOnlyDictionary<string, object?> variables, ISet<string> missing)
+        {
+            var rendered = body.Evaluate("sink.body", variables, missing);
             if (rendered.IsFailure)
                 return Result.Failure<string>(rendered.Error);
             var text = Convert.ToString(rendered.Value, CultureInfo.InvariantCulture) ?? "";
@@ -255,7 +280,7 @@ public sealed class HttpSink(HttpEndpoint endpoint, TaskTemplate? body = null) :
 /// <summary>
 /// Reads rows from one JSON response. <c>items</c> is the dotted path to the array of rows (default: the root).
 /// An array element that is an object is one row; any other element becomes a row with one field, <c>value</c>.
-/// A single object is one row. Nested objects and arrays stay nested: <c>row.address.city</c>.
+/// A single object is one row, a JSON null is no rows. Nested objects and arrays stay nested: <c>row.address.city</c>.
 /// </summary>
 public sealed class HttpSource(HttpEndpoint endpoint, TaskTemplate? body, string? items) : ISource
 {
@@ -276,7 +301,12 @@ public sealed class HttpSource(HttpEndpoint endpoint, TaskTemplate? body, string
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
         var root = Find(json.RootElement);
-        var rows = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToList() : [root];
+        List<JsonElement> rows = root.ValueKind switch
+        {
+            JsonValueKind.Array => root.EnumerateArray().ToList(),
+            JsonValueKind.Null => [], // many APIs write an empty list as null
+            _ => [root],
+        };
 
         var number = 0;
         foreach (var element in rows)

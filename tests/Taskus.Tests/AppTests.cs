@@ -193,4 +193,33 @@ public class AppTests
 
         exit.Should().Be(ExitCode.Success, "secrets.yaml has no source and no sink, so as a task it would be invalid");
     }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [Trait("Priority", "High")]
+    public async Task Run_LockFileOfAnotherAccount_StillRuns()
+    {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Unix file permissions");
+        using var temp = new TempFolder();
+        Directory.CreateDirectory(temp.File("in"));
+        var task = Task(temp);
+        var lockFile = App.LockFile(new System.IO.Abstractions.FileSystem(), task);
+        await File.WriteAllTextAsync(lockFile, "", TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(lockFile, UnixFileMode.UserRead); // what a file created by another account allows
+
+        try
+        {
+            var exit = await new App(Logger.None).ExecuteAsync("run", task, "none.yaml", dryRun: false, TestContext.Current.CancellationToken);
+            exit.Should().Be(ExitCode.Success);
+
+            await using (new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                exit = await new App(Logger.None).ExecuteAsync("run", task, "none.yaml", dryRun: false, TestContext.Current.CancellationToken);
+            exit.Should().Be(ExitCode.Errors, "a held lock still skips the run");
+        }
+        finally
+        {
+            File.Delete(lockFile);
+        }
+    }
 }

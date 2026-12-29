@@ -49,4 +49,24 @@ public class ExcelSourceTests
         unit.Errors.Select(e => e.Message).Should().Equal(error is null ? [] : [error]);
         unit.Completed.Should().Be(error is null);
     }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    [Trait("Priority", "High")]
+    public async Task DuplicateHeader_IsWarnedAbout()
+    {
+        using var temp = new TempFolder();
+        MiniExcelLibs.MiniExcel.SaveAs(temp.File("in.xlsx"), new[]
+        {
+            new Dictionary<string, object?> { ["a"] = "Code", ["b"] = "Phone", ["c"] = "Phone" },
+            new Dictionary<string, object?> { ["a"] = "K-1", ["b"] = "111", ["c"] = "222" },
+        }, printHeader: false);
+        var log = new CollectingSink();
+        var source = new Taskus.Transports.ExcelSource(new FileSystem(), temp.Path, "in.xlsx", null, null, null, log.Logger());
+
+        var rows = await source.Units().Single().Rows.ToListAsync(TestContext.Current.CancellationToken);
+
+        rows.Should().ContainSingle();
+        log.Text.Should().Contain("more than one column named").And.Contain("Phone").And.NotContain("\"Code\"");
+    }
 }

@@ -27,6 +27,7 @@ public sealed class ExcelSource(IFileSystem fs, string folder, string pattern, s
     private IEnumerable<SourceRow> Read(string file)
     {
         log.Debug("Reading {File}, sheet {Sheet}", file, sheet ?? "(first)");
+        WarnAboutDuplicateHeaders(file);
         var last = 1;
         foreach (var row in ReadFile(fs, file, sheet))
         {
@@ -35,6 +36,16 @@ public sealed class ExcelSource(IFileSystem fs, string folder, string pattern, s
         }
 
         log.Debug("{File}: last data row {LastRow}", file, last);
+    }
+
+    private void WarnAboutDuplicateHeaders(string file)
+    {
+        using var stream = fs.File.OpenRead(file);
+        var header = stream.Query(useHeaderRow: false, sheetName: sheet, excelType: ExcelType.XLSX).Cast<IDictionary<string, object?>>().FirstOrDefault();
+        var duplicates = (header?.Values ?? []).Select(v => v?.ToString()).Where(name => !string.IsNullOrEmpty(name))
+            .GroupBy(name => name).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (duplicates.Count > 0)
+            log.Warning("{File} has more than one column named {Columns}: only the last one is read, give them different names", file, duplicates);
     }
 
     /// <summary>The rows of one .xlsx file as the source reads them: the first sheet row holds the field names, empty rows are skipped.</summary>
@@ -89,6 +100,8 @@ public sealed class ExcelSink(IFileSystem fs, string folder, TaskTemplate file, 
     private sealed class Session(IFileSystem fs, string path, string sheet, ILogger log) : ISinkSession
     {
         private readonly List<Dictionary<string, object?>> rows = [];
+        private readonly List<string> columns = [];
+        private readonly HashSet<string> known = new(StringComparer.OrdinalIgnoreCase);
 
         public bool AllOrNothing => false; // onError decides: continue keeps good rows, stop writes no file
 
@@ -96,7 +109,8 @@ public sealed class ExcelSink(IFileSystem fs, string folder, TaskTemplate file, 
 
         public Task<Result> WriteAsync(Row row, CancellationToken ct)
         {
-            rows.Add(new Dictionary<string, object?>(row));
+            columns.AddRange(row.Keys.Where(known.Add));
+            rows.Add(new Dictionary<string, object?>(row, StringComparer.OrdinalIgnoreCase));
             return Task.FromResult(Result.Success());
         }
 
@@ -104,10 +118,12 @@ public sealed class ExcelSink(IFileSystem fs, string folder, TaskTemplate file, 
         {
             fs.Directory.CreateDirectory(fs.Path.GetDirectoryName(path)!); // path is already full
             var temp = path + ".tmp"; // an existing file survives a save that fails halfway
+            // MiniExcel takes the columns from the first row; JSON rows passed through without a map can differ in fields.
+            var table = rows.Select(row => columns.ToDictionary(c => c, c => row.GetValueOrDefault(c)));
             try
             {
                 using (var stream = fs.File.Create(temp))
-                    stream.SaveAs(rows, sheetName: sheet, excelType: ExcelType.XLSX);
+                    stream.SaveAs(table, sheetName: sheet, excelType: ExcelType.XLSX);
                 fs.File.Move(temp, path, overwrite: true);
             }
             finally

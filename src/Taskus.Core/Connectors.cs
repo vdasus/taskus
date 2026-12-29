@@ -51,7 +51,8 @@ public static class Connectors
             Source<HttpSourceOptions>(new HttpSourceValidator(),
                 (o, c) => new HttpSource(new HttpEndpoint(o, "source", c.Log, Handler()), o.Body is null ? null : TaskTemplate.Parse(o.Body).Value, o.Items)),
             Sink<HttpSinkOptions>(new HttpSinkValidator(),
-                (o, c) => new HttpSink(new HttpEndpoint(o, "sink", c.Log, Handler()), o.Body is null ? null : TaskTemplate.Parse(o.Body).Value))),
+                (o, c) => new HttpSink(new HttpEndpoint(o, "sink", c.Log, Handler()), o.Body is null ? null : TaskTemplate.Parse(o.Body).Value,
+                    optionalFields: c.Task.Map.Count == 0 && c.Task.Source is HttpSourceOptions))),
     ];
 
     public static IReadOnlyList<string> SourceTypes { get; } = [.. All.Where(c => c.Source is not null).Select(c => c.Type)];

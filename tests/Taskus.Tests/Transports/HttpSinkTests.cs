@@ -286,4 +286,37 @@ public class HttpSinkTests
 
         result.Error.Should().Contain("HTTP 400").And.EndWith("bad id");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("/clients/{{ row.Id }}", null, "sink.url: the mapped row has no field 'Id'*")]
+    [InlineData("/clients", """{"id":"{{ row.Id }}"}""", "sink.body: the mapped row has no field 'Id'*")]
+    public async Task FieldNotInRow_FailsBeforeTheCall(string path, string? body, string error)
+    {
+        var handler = new FakeHandler();
+        var endpoint = new HttpEndpoint(new HttpSinkOptions { Url = Api + path }, "sink", Logger.None, handler);
+        var sink = new HttpSink(endpoint, body is null ? null : TaskTemplate.Parse(body).Value);
+
+        var result = await WriteAsync(sink, new Dictionary<string, object?> { ["id"] = 7 });
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Match(error);
+        handler.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task OptionalFieldNotInRow_IsSentAndWarnedOnce()
+    {
+        var handler = new FakeHandler();
+        var log = new CollectingSink();
+        var sink = new HttpSink(new HttpEndpoint(new HttpSinkOptions { Url = Api + "?q={{ row.note }}" }, "sink", log.Logger(), handler), optionalFields: true);
+
+        (await WriteAsync(sink, new Dictionary<string, object?> { ["id"] = 1 })).IsSuccess.Should().BeTrue();
+        (await WriteAsync(sink, new Dictionary<string, object?> { ["id"] = 2 })).IsSuccess.Should().BeTrue();
+
+        handler.Calls.Should().HaveCount(2);
+        log.Events.Where(e => e.Level == Serilog.Events.LogEventLevel.Warning).Should().ContainSingle();
+    }
 }

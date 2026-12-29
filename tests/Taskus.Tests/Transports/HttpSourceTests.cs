@@ -113,4 +113,18 @@ public class HttpSourceTests
 
         await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("GET http://example.com/api: *104857600*");
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [Trait("Priority", "High")]
+    [InlineData("""{"data":{"items":null}}""", "data.items")]
+    [InlineData("null", null)]
+    public async Task NullInPlaceOfRows_GivesNoRows(string json, string? items)
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK, json);
+
+        (await ReadAsync(Create(handler, new() { Url = "http://example.com/api", Items = items }))).Should().BeEmpty();
+
+        handler.Calls.Should().ContainSingle();
+    }
 }

@@ -13,6 +13,8 @@ namespace Taskus.Mapping;
 /// </remarks>
 public sealed partial class TaskTemplate
 {
+    private const int MAX_TEXT_LENGTH = 10_000_000;
+
     private readonly Template template;
     private readonly bool isExpression;
 
@@ -46,7 +48,7 @@ public sealed partial class TaskTemplate
         foreach (var (name, value) in variables)
             globals[name] = value is Row row ? ToScript(row) : value;
 
-        var context = new Context { MemberRenamer = member => member.Name };
+        var context = new Context { MemberRenamer = member => member.Name, LimitToString = MAX_TEXT_LENGTH };
         if (missing is not null)
         {
             context.TryGetMember = (TemplateContext _, SourceSpan _, object target, string member, out object? value) =>
@@ -61,7 +63,13 @@ public sealed partial class TaskTemplate
         context.PushGlobal(globals);
         try
         {
-            return isExpression ? template.Evaluate(context) : template.Render(context);
+            if (isExpression)
+                return template.Evaluate(context);
+            var text = template.Render(context);
+            // Scriban cuts longer text and adds "..." without an error.
+            return text.Length > MAX_TEXT_LENGTH
+                ? Result.Failure<object?>($"{where}: the text is longer than {MAX_TEXT_LENGTH} characters")
+                : text;
         }
         catch (ScriptRuntimeException ex)
         {

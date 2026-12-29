@@ -55,7 +55,8 @@ An unexpected error in one task file is logged (message only, masked) and the ne
 A run holds a lock on its task file until it ends (a lock file in the system temp folder). A second run of the
 same task that starts meanwhile, for example because the previous scheduled run is still going, skips that task
 with an error and exit code `1`: two runs would read the same input files and write every row twice. A dry run
-and `validate` take no lock.
+and `validate` take no lock. The lock file stays in the temp folder and any account can use it, so a run under another
+account (`sudo`) does not block later runs.
 
 Ctrl+C or SIGTERM (`systemctl stop`, `docker stop`) stops the run. A unit whose sink keeps nothing on failure (a transaction `all`, the Excel sink) stops at
 once: the transaction is rolled back, and the input stays for the next run. A unit whose sink keeps every written
@@ -141,7 +142,7 @@ place, and every next run would write the rows before the failed one again. A na
 folder adds a timestamp to the file name.
 
 A `postgres` or `odbc` source is one unit: the result of `query`. When two result columns share a name, only the last
-one is read and the log gets a warning; give them aliases. An `http` source is one unit: one API response.
+one is read and the log gets a warning; give them aliases. Two sheet columns with the same header are treated the same way. An `http` source is one unit: one API response.
 
 ### Units
 
@@ -159,6 +160,8 @@ sink receives typed values. Any other value renders to text. Field names are cas
 does not have, such as a renamed column, fails the row for the `excel`, `postgres` and `odbc` sources, also in
 `{{ row.Limit ?? 0 }}`: `??` is for empty values, not for missing columns. JSON objects may leave fields out, so for the
 `http` source such a field reads as empty and the log gets one warning per field and run.
+
+A template with text around the expression gives at most 10,000,000 characters; longer text fails the row.
 
 Scriban rules to keep in mind: arithmetic on text fails the row (`"x" - 1`), except `*`, which repeats text
 (`"x" * 2` is `"xx"`). A member of a null object fails the row (`row.company.name` when `company` is null);
@@ -235,6 +238,9 @@ new file, so the name is exactly `sheet` and does not depend on the language of 
 cannot write the same file, even with `overwrite: true`: the second unit fails and its input stays in place, so a
 folder source with several files needs `{{ unit }}` in the file name.
 
+The columns are all fields of all rows, in the order they first appear; a row without a field gets an empty cell. This
+matters for an `http` source without `map`, whose JSON objects may leave fields out.
+
 With `onError: continue` the file holds the rows that mapped without errors. With `onError: stop` an error leaves
 no file. Rows are kept in memory until the unit ends.
 
@@ -279,6 +285,9 @@ sink:
 - `url` is a template; `row` in it is the mapped row, e.g. `https://example.com/api/{{ row.id | html.url_encode }}`.
   The result must be an absolute `http` or `https` URL. Values are not encoded for you: without `html.url_encode`, a value such as
   `7/../admin?x=1` changes the path or the query of the call.
+- A field that `url` or `body` reads but the mapped row does not have fails the row before the call, also under `??`:
+  read as empty, it would turn `DELETE /clients/{{ row.id }}` into `DELETE /clients/`. Only for an `http` source without
+  `map`, where rows may leave fields out, it reads as empty and the log gets one warning per field and run.
 - POST, PUT and PATCH send the mapped row as a JSON object (`{"id":101}`) with a `Content-Length` header; GET and
   DELETE send no body.
 - `body` replaces that default with a template over the mapped row, for nested or differently shaped JSON:
@@ -337,7 +346,7 @@ source:
 ```
 
 - An array element that is an object is one row. Any other element (`[101, 102]`) becomes a row with one field,
-  `value`. A single object is one row.
+  `value`. A single object is one row. A JSON `null` in place of the array is no rows.
 - Nested objects and arrays stay nested, so a mapping can read `row.address.city`.
 - Numbers become whole numbers (`long`) when they have no fraction, otherwise `decimal`.
 - A failed call, a response that is not JSON, or a missing `items` path fails the unit; the report shows why.
@@ -548,7 +557,7 @@ All dependencies are free and open source. Versions are pinned in `Directory.Pac
 |-----------------------------------------|---------|--------------|--------------------------------------|
 | Optionus                                | 0.9.0   | MIT          | Command-line parsing                 |
 | Polly.Core                              | 8.8.1   | BSD-3-Clause | HTTP retries                         |
-| YamlDotNet                              | 18.1.0  | MIT          | Task and secrets files               |
+| YamlDotNet                              | 18.1.2  | MIT          | Task and secrets files               |
 | System.IO.Abstractions                  | 22.3.0  | MIT          | File system access, testable         |
 | FluentValidation                        | 12.2.0  | Apache-2.0   | Task file rules                      |
 | Scriban                                 | 7.5.3   | BSD-2-Clause | Mapping expressions and templates    |
